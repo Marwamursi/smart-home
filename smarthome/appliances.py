@@ -45,13 +45,15 @@ class Washer(Appliance):
             return {"status": "error", "message": "invalid fabric or dirtiness"}
         if image:
             try:
-                shares = vision.laundry_colours(image)
+                shares, ignored = vision.analyse_laundry(image)
             except ValueError as e:
                 return {"status": "error", "message": str(e)}
         else:
             return {"status": "error", "message": "Please upload a photo of the clothes."}
         result = engines.plan_laundry(device_type, shares, fabric, dirtiness)
         result["detected_colours"] = shares
+        if ignored:
+            result["notes"].insert(0, "The light surface around the clothes was not counted.")
         return result
 
 

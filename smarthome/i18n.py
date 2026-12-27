@@ -450,6 +450,7 @@ TR = {
     "geranium": ("جيرانيوم", "Sardunya"), "hibiscus": ("كركديه", "Hibiskus"), "chili pepper": ("شطة", "Acı biber"),
     "lemon tree": ("شجرة ليمون", "Limon ağacı"),
     "Check the pile for light grey, cream or beige items: in a photo they look white, so wash them at 30-40°C instead.": ("تأكد من عدم وجود قطع رمادية فاتحة أو كريمية أو بيج: تبدو بيضاء في الصورة، فاغسلها على 30-40°م بدلاً من ذلك.", "Yığında açık gri, krem veya bej parça var mı bakın: fotoğrafta beyaz görünürler, onları 30-40°C'de yıkayın."),
+    "The light surface around the clothes was not counted.": ("لم نحسب السطح الفاتح المحيط بالملابس.", "Giysilerin çevresindeki açık renkli yüzey hesaba katılmadı."),
     "The photo could not be analysed right now.": ("تعذّر تحليل الصورة الآن.", "Fotoğraf şu anda analiz edilemedi."),
     "The photo is too large (15 MB maximum).": ("الصورة كبيرة جداً (الحد الأقصى 15 ميغابايت).", "Fotoğraf çok büyük (en fazla 15 MB)."),
     "The text is too long (500 characters maximum).": ("النص طويل جداً (الحد الأقصى 500 حرف).", "Metin çok uzun (en fazla 500 karakter)."),

@@ -4,6 +4,7 @@ Local (offline) analysis lives here. A Vision-LLM backend can be plugged in late
 behind the same functions, without touching the engines.
 """
 import base64
+import functools
 import json
 import logging
 import os
@@ -57,26 +58,76 @@ def classify_colour(bgr):
     return "color"
 
 
-def laundry_colours(image_bytes, k=4, crop=0.08):
-    """Share of white / dark / coloured clothes in a photo.
+def light_surface(img):
+    """Mask of the light sheet/table the clothes lie on, or None if there is no such surface.
 
-    Returns {"white": f, "dark": f, "color": f} with fractions summing to 1.
-    `crop` removes a border so the floor/bed around the pile counts less.
+    Starts at the edges of the photo and spreads while neighbouring pixels hardly differ, so it crosses
+    soft wrinkles but stops where the clothes begin. It counts as a surface only if it reaches the left
+    and right edges plus the top or bottom one, and a real pile is left over.
     """
+    h, w = img.shape[:2]
+    smooth = cv2.bilateralFilter(img, 7, 30, 5)
+    darkest = img.min(axis=2).astype(float)
+    whitish = (img.max(axis=2) > 150) & (darkest > 0.66 * img.max(axis=2))  # light and barely coloured
+    mask = np.zeros((h + 2, w + 2), np.uint8)
+    edge = [(x, y) for x in range(0, w, 6) for y in (0, h - 1)] + [(x, y) for y in range(0, h, 6) for x in (0, w - 1)]
+    for x, y in edge:
+        if whitish[y, x] and not mask[y + 1, x + 1]:
+            cv2.floodFill(smooth, mask, (x, y), 0, (4,) * 3, (4,) * 3, 4 | cv2.FLOODFILL_MASK_ONLY | (1 << 8))
+    found = mask[1:-1, 1:-1]
+    left, right, top, bottom = (side.mean() > 0.15 for side in (found[:, 0], found[:, -1], found[0], found[-1]))
+    if not (left and right and (top or bottom)):
+        return None
+    clothes = cv2.morphologyEx(1 - found, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))  # drop seams and specks
+    share = clothes.mean()
+    return clothes == 0 if 0.15 < share < 0.9 else None
+
+
+def printed_fabric(img, clothes):
+    """Mask of patterned areas: brightness jumps up and down within a few pixels, over an area
+    wider than the simple border between two garments."""
+    grey = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    weight = clothes.astype(np.float32)
+    blur = functools.partial(cv2.GaussianBlur, ksize=(0, 0), sigmaX=4)
+    n = np.maximum(blur(weight), 1e-3)
+    mean = blur(grey * weight) / n
+    spread = np.sqrt(np.maximum(blur(grey * grey * weight) / n - mean ** 2, 0))
+    busy = ((spread > 38) & clothes).astype(np.uint8)
+    return cv2.morphologyEx(busy, cv2.MORPH_OPEN, np.ones((19, 19), np.uint8)) > 0
+
+
+def analyse_laundry(image_bytes, k=4, crop=0.08):
+    """(shares, ignored): see laundry_colours; `ignored` tells if a light surface was left out."""
+    # `crop` removes a border so the floor/bed around the pile counts less
     img = load_image(image_bytes)
     h, w = img.shape[:2]
     dy, dx = int(h * crop), int(w * crop)
-    img = img[dy:h - dy, dx:w - dx]
-    pixels = img.reshape(-1, 3).astype(np.float32)
+    inner = (slice(dy, h - dy), slice(dx, w - dx))
+    surface = light_surface(img)
+    if surface is not None and surface[inner].mean() > 0.95:  # nothing left to look at
+        surface = None
+    clothes = np.ones((h, w), bool) if surface is None else ~surface
+    printed = printed_fabric(img, clothes)
+    plain = img[inner][(clothes & ~printed)[inner]].astype(np.float32)
+    total = clothes[inner].sum()
 
-    k = max(1, min(k, len(np.unique(pixels, axis=0))))
-    km = KMeans(n_clusters=k, n_init=3, random_state=0).fit(pixels)
-    counts = np.bincount(km.labels_, minlength=k) / len(pixels)
+    # A print mixes white, dark and colour in one garment: it belongs in the coloured load.
+    result = {"white": 0.0, "dark": 0.0, "color": float((clothes & printed)[inner].sum() / total)}
+    if len(plain):
+        k = max(1, min(k, len(np.unique(plain, axis=0))))
+        km = KMeans(n_clusters=k, n_init=3, random_state=0).fit(plain)
+        counts = np.bincount(km.labels_, minlength=k) / total
+        for centre, share in zip(km.cluster_centers_, counts):
+            result[classify_colour(np.clip(centre, 0, 255).astype(np.uint8).tolist())] += float(share)
+    return {name: round(share, 3) for name, share in result.items()}, surface is not None
 
-    result = {"white": 0.0, "dark": 0.0, "color": 0.0}
-    for centre, share in zip(km.cluster_centers_, counts):
-        result[classify_colour(np.clip(centre, 0, 255).astype(np.uint8).tolist())] += float(share)
-    return {name: round(share, 3) for name, share in result.items()}
+
+def laundry_colours(image_bytes):
+    """Share of white / dark / coloured clothes in a photo.
+
+    Returns {"white": f, "dark": f, "color": f} with fractions summing to 1.
+    """
+    return analyse_laundry(image_bytes)[0]
 
 
 # --- Vision-LLM backend (for things OpenCV cannot recognise: food, plants...) --------------

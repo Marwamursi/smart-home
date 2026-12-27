@@ -32,7 +32,7 @@ photo / text -> Perception (vision.py) -> Knowledge (knowledge.py) -> Decision (
 ```
 
 * `smarthome/vision.py`: perception.
-  * Laundry colours: **OpenCV + K-Means clustering + HSV rules** (runs offline).
+  * Laundry colours: **OpenCV + K-Means clustering + HSV rules** (runs offline), after leaving out the light surface under the clothes.
   * Food, clothes, plants: a **vision-language model** via API (needs `ANTHROPIC_API_KEY`).
     Without a key the system falls back to typed input and says so.
 * `smarthome/knowledge.py`: pure data (fabrics, recipes, oven profiles, plant care).
@@ -56,7 +56,7 @@ It appears in the UI automatically.
 pip install -r requirements.txt
 export ANTHROPIC_API_KEY=...    # optional: enables photo recognition of food/clothes/plants
 python app.py                    # open http://127.0.0.1:5000
-pytest                           # 124 tests
+pytest                           # 127 tests
 ```
 
 ### Settings (environment variables)
@@ -73,7 +73,7 @@ pytest                           # 124 tests
 There is no login or rate limit: with an API key set, every visitor's photo is billed to that key, so add a limit first.
 
 ## Limitations (be honest in the report)
-* Laundry colour analysis assumes the clothes fill most of the photo; a white bed sheet counts as white.
+* A light sheet or table around the clothes is left out of the laundry count, and printed fabric counts as coloured. Dark or strongly patterned surfaces are still counted, so a plain light one works best.
 * Light grey, cream and beige clothes look the same as white in shade or warm light, so they count as white. Whites in deep shade can still be read as dark.
 * Recommendations are general guidelines: always follow the care label and your appliance manual.
 * Program names differ between brands; we map them per machine *type*, not per brand.

@@ -75,3 +75,28 @@ def test_unevenly_lit_white_pile_stays_white():
     for tint in ((190, 225, 245), (200, 205, 208)):
         img = np.clip(np.array(tint) * light + noise, 0, 255).astype(np.uint8)
         assert vision.laundry_colours(png(img))["white"] > 0.95
+
+
+def on_sheet(blocks, sheet=(225, 232, 240)):
+    """Clothes (x0, y0, x1, y1, BGR) lying on a wrinkled, unevenly lit light sheet."""
+    y, x = np.mgrid[0:300, 0:300]
+    img = np.array(sheet)[None, None, :] - (x / 300 * 14 + 4 * np.sin(y / 18))[..., None]
+    for x0, y0, x1, y1, colour in blocks:
+        img[y0:y1, x0:x1] = colour
+    return png(np.clip(img, 0, 255).astype(np.uint8))
+
+
+def test_light_sheet_is_not_counted_as_white_clothes():
+    shares, ignored = vision.analyse_laundry(on_sheet([(60, 40, 240, 130, (30, 30, 180)), (60, 150, 240, 260, (25, 25, 25))]))
+    assert ignored and shares["white"] < 0.03 and shares["dark"] > 0.4 and shares["color"] > 0.35
+
+
+def test_clothes_that_fill_the_photo_are_all_counted():
+    for photo in (pile(white=100), pile(white=50, black=20, red=30)):
+        assert vision.analyse_laundry(photo)[1] is False
+
+
+def test_white_in_a_print_is_not_a_white_garment():
+    img = np.full((200, 200, 3), 245, np.uint8)
+    img[:, (np.arange(200) // 4) % 2 == 0] = (60, 20, 90)  # fine purple and white stripes
+    assert vision.laundry_colours(png(img))["white"] < 0.05
